@@ -1,0 +1,39 @@
+# Go
+/bin/
+/cmd/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Node/npm (if any)
+/node_modules/
+*.log
+
+# Build outputs
+npm-offline-*.sh
+npm-offline-*.exe
+npm-offline-env-*.sh
+npm-offline-env-*.exe
+npm-packages/
+npm-offline-packages/
+
+# Temporary files
+*.tgz
+*.tar.gz
+*.zip
+*.tmp
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Config with sensitive data (if any)
+.env
+.env.local

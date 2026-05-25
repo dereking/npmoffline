@@ -1,0 +1,23 @@
+# NPM Offline Environment Configuration
+# 跨平台配置
+
+# 待安装的全局 npm 包
+npm_packages:
+  - yarn
+  - pnpm
+  - typescript
+  - ts-node
+  - nodemon
+  - pm2
+  - concurrently
+
+# Node 版本
+node_version: "20"
+
+# NVM 配置
+nvm:
+  version: "0.39.7"
+  install_dir: "$HOME/.nvm"
+
+# 安装目标目录
+install_target: "$HOME/npm-offline-packages"
