@@ -1,6 +1,6 @@
 # Go
 /bin/
-/cmd/
+cmd/
 *.exe
 *.dll
 *.so
@@ -8,15 +8,14 @@
 *.test
 *.out
 
-# Node/npm (if any)
+# Node/npm
 /node_modules/
 *.log
 
 # Build outputs
+/dist/
 npm-offline-*.sh
 npm-offline-*.exe
-npm-offline-env-*.sh
-npm-offline-env-*.exe
 npm-packages/
 npm-offline-packages/
 
@@ -34,6 +33,6 @@ Thumbs.db
 *.swp
 *.swo
 
-# Config with sensitive data (if any)
+# Config with sensitive data
 .env
 .env.local
