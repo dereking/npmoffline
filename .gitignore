@@ -36,3 +36,4 @@ Thumbs.db
 # Config with sensitive data
 .env
 .env.local
+pack

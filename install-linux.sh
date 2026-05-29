@@ -7,6 +7,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 INSTALL_TARGET="${INSTALL_TARGET:-$HOME/npm-offline-packages}"
 PKG_DIR="$SCRIPT_DIR/packages"
+MODEL_DIR="$SCRIPT_DIR/models"
+QMD_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/qmd/models"
 
 echo "NPM Offline Environment Installer (Linux)"
 echo "=========================================="
@@ -56,7 +58,17 @@ install_pkg() {
         echo "  Installing ${pkg}..."
         npm install -g "$tgz" 2>/dev/null && echo "    ${pkg} done" || echo "    ${pkg} failed"
     else
-        echo "  ${pkg} not found"
+        echo "  ${pkg} not found, trying online..."
+        npm install -g "$pkg" 2>/dev/null && echo "    ${pkg} done" || echo "    ${pkg} failed"
+    fi
+}
+
+install_qmd_models() {
+    if [ -d "$MODEL_DIR" ] && [ "$(ls -A $MODEL_DIR 2>/dev/null)" ]; then
+        echo "  Installing QMD models..."
+        mkdir -p "$QMD_CACHE_DIR"
+        cp -f "$MODEL_DIR"/* "$QMD_CACHE_DIR/"
+        echo "    Models installed to $QMD_CACHE_DIR"
     fi
 }
 
@@ -102,7 +114,14 @@ main() {
     done
 
     echo ""
+    echo "Step 4: Installing QMD models"
+    install_qmd_models
+
+    cp -r "$PKG_DIR"/* "$INSTALL_TARGET/" 2>/dev/null || true
+
+    echo ""
     echo "Packages saved to: ${INSTALL_TARGET}"
+    echo "QMD models saved to: ${QMD_CACHE_DIR}"
     echo "All done!"
 }
 

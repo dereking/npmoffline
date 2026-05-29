@@ -5,7 +5,9 @@ $ErrorActionPreference = "Stop"
 $SCRIPT_DIR = Split-Path -Parent $MyInvocation.MyCommand.Path
 $NVM_DIR = if ($env:NVM_DIR) { $env:NVM_DIR } else { "$env:USERPROFILE\.nvm" }
 $INSTALL_TARGET = if ($env:INSTALL_TARGET) { $env:INSTALL_TARGET } else { "$env:USERPROFILE\npm-offline-packages" }
-$PKG_DIR = "$SCRIPT_DIR\packages_windows"
+$PKG_DIR = "$SCRIPT_DIR\packages"
+$MODEL_DIR = "$SCRIPT_DIR\models"
+$QMD_CACHE_DIR = "$env:LOCALAPPDATA\qmd\models"
 
 Write-Host "NPM Offline Environment Installer (Windows)"
 Write-Host "=============================================="
@@ -25,7 +27,7 @@ function Install-Nvm {
     Write-Host "  Installing NVM..."
     New-Item -ItemType Directory -Force -Path $NVM_DIR | Out-Null
 
-    $NVM_TAR = "$SCRIPT_DIR\nvm-windows.tar.gz"
+    $NVM_TAR = "$SCRIPT_DIR\nvm.tar.gz"
     if (Test-Path $NVM_TAR) {
         tar -xzf $NVM_TAR -C $NVM_DIR
     } else {
@@ -107,6 +109,21 @@ function Install-Package {
     }
 }
 
+function Install-QmdModels {
+    if (Test-Path $MODEL_DIR) {
+        $models = Get-ChildItem -Path $MODEL_DIR -File -ErrorAction SilentlyContinue
+        if ($models) {
+            Write-Host "  Installing QMD models..."
+            New-Item -ItemType Directory -Force -Path $QMD_CACHE_DIR | Out-Null
+            foreach ($model in $models) {
+                Copy-Item -Path $model.FullName -Destination $QMD_CACHE_DIR -Force
+                Write-Host "    $($model.Name)"
+            }
+            Write-Host "    Models installed to $QMD_CACHE_DIR"
+        }
+    }
+}
+
 # Main
 Write-Host ""
 Write-Host "Step 1: Installing NVM"
@@ -139,7 +156,7 @@ foreach ($line in (Get-Content "$SCRIPT_DIR\config.yaml")) {
         $inPackages = $true
         continue
     }
-    if ($line -match '^(node_version|nvm|install_target|platform):') {
+    if ($line -match '^(node_version|nvm|install_target):') {
         $inPackages = $false
         continue
     }
@@ -153,6 +170,10 @@ foreach ($pkg in $packages) {
     Install-Package -Package $pkg -Dir $PKG_DIR
 }
 
+Write-Host ""
+Write-Host "Step 4: Installing QMD models"
+Install-QmdModels
+
 # Copy packages to target
 if (Test-Path $PKG_DIR) {
     Copy-Item -Path "$PKG_DIR\*" -Destination $INSTALL_TARGET -Recurse -Force -ErrorAction SilentlyContinue
@@ -160,4 +181,5 @@ if (Test-Path $PKG_DIR) {
 
 Write-Host ""
 Write-Host "Packages saved to: $INSTALL_TARGET"
+Write-Host "QMD models saved to: $QMD_CACHE_DIR"
 Write-Host "All done!"

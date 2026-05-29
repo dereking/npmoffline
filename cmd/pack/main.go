@@ -20,6 +20,26 @@ type PkgInfo struct {
 	Tarball string
 }
 
+type QmdModels struct {
+	Embed   ModelConfig
+	Rerank  ModelConfig
+	Generate ModelConfig
+	CacheDir string
+}
+
+type ModelConfig struct {
+	Repo string
+	File string
+}
+
+type Config struct {
+	NPMPackages []string
+	NodeVersion string
+	NVMVersion  string
+	InstallDir  string
+	QmdModels   QmdModels
+}
+
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Println("Usage:")
@@ -56,7 +76,7 @@ func buildInstaller(configFile string) {
 	platform := runtime.GOOS
 	fmt.Printf("Building installer for %s...\n", platform)
 
-	pkgList, err := parseConfig(configFile)
+	pkgList, cfg, err := parseConfig(configFile)
 	if err != nil {
 		fmt.Printf("Error reading config: %v\n", err)
 		os.Exit(1)
@@ -73,8 +93,10 @@ func buildInstaller(configFile string) {
 
 	pkgDir := filepath.Join(tmpDir, "packages")
 	nvmDir := filepath.Join(tmpDir, "nvm")
+	modelDir := filepath.Join(tmpDir, "models")
 	os.MkdirAll(pkgDir, 0755)
 	os.MkdirAll(nvmDir, 0755)
+	os.MkdirAll(modelDir, 0755)
 
 	// Download packages
 	for _, pkg := range pkgList {
@@ -92,6 +114,14 @@ func buildInstaller(configFile string) {
 	nvmTar := filepath.Join(nvmDir, "nvm.tar.gz")
 	if err := downloadFile(nvmUrl, nvmTar); err != nil {
 		fmt.Printf("  Failed NVM: %v\n", err)
+	}
+
+	// Download QMD models
+	if cfg.QmdModels.Embed.Repo != "" {
+		fmt.Printf("Downloading QMD models...\n")
+		downloadModel(modelDir, cfg.QmdModels.Embed)
+		downloadModel(modelDir, cfg.QmdModels.Rerank)
+		downloadModel(modelDir, cfg.QmdModels.Generate)
 	}
 
 	// Create tarball
@@ -125,6 +155,14 @@ func buildInstaller(configFile string) {
 	for _, pkg := range pkgs {
 		if !pkg.IsDir() && strings.HasSuffix(pkg.Name(), ".tgz") {
 			addFile(tw, filepath.Join(pkgDir, pkg.Name()), filepath.Join("packages", pkg.Name()))
+		}
+	}
+
+	// Add QMD models
+	models, _ := os.ReadDir(modelDir)
+	for _, m := range models {
+		if !m.IsDir() {
+			addFile(tw, filepath.Join(modelDir, m.Name()), filepath.Join("models", m.Name()))
 		}
 	}
 
@@ -197,32 +235,96 @@ exit /b 0
 `)
 }
 
-func parseConfig(configFile string) ([]PkgInfo, error) {
+func parseConfig(configFile string) ([]PkgInfo, Config, error) {
 	data, err := os.ReadFile(configFile)
 	if err != nil {
-		return nil, err
+		return nil, Config{}, err
 	}
 
 	content := string(data)
 	var packages []PkgInfo
+	var config Config
+
+	// Defaults
+	config.NVMVersion = "0.39.7"
+	config.NodeVersion = "20"
+	config.InstallDir = "$HOME/.nvm"
 
 	inPackages := false
+	inQmdModels := false
+
 	for _, line := range strings.Split(content, "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "npm_packages:") {
 			inPackages = true
+			inQmdModels = false
 			continue
 		}
-		if strings.HasPrefix(line, "node_version:") ||
-			strings.HasPrefix(line, "nvm:") ||
-			strings.HasPrefix(line, "install_target:") {
+		if strings.HasPrefix(line, "qmd_models:") {
 			inPackages = false
+			inQmdModels = true
 			continue
 		}
+		if strings.HasPrefix(line, "node_version:") {
+			inPackages = false
+			inQmdModels = false
+			if parts := strings.Split(line, ":"); len(parts) == 2 {
+				config.NodeVersion = strings.Trim(strings.Trim(parts[1], "\"' "), "\"")
+			}
+			continue
+		}
+		if strings.HasPrefix(line, "nvm:") {
+			inPackages = false
+			inQmdModels = false
+			continue
+		}
+		if strings.HasPrefix(line, "install_target:") {
+			inPackages = false
+			inQmdModels = false
+			continue
+		}
+
+		// Parse qmd_models section
+		if inQmdModels {
+			// Detect which model section we're in
+			if strings.HasPrefix(line, "embed:") || strings.HasPrefix(line, "- embed") {
+				config.QmdModels.Embed = ModelConfig{}
+			} else if strings.HasPrefix(line, "rerank:") || strings.HasPrefix(line, "- rerank") {
+				config.QmdModels.Rerank = ModelConfig{}
+			} else if strings.HasPrefix(line, "generate:") || strings.HasPrefix(line, "- generate") {
+				config.QmdModels.Generate = ModelConfig{}
+			}
+
+			// Parse repo
+			if strings.Contains(line, "repo:") {
+				repo := extractQuoted(strings.SplitAfterN(line, "repo:", 2)[1])
+				repo = strings.TrimSpace(repo)
+				if config.QmdModels.Embed.Repo == "" {
+					config.QmdModels.Embed.Repo = repo
+				} else if config.QmdModels.Rerank.Repo == "" && config.QmdModels.Embed.Repo != "" {
+					config.QmdModels.Rerank.Repo = repo
+				} else if config.QmdModels.Generate.Repo == "" && config.QmdModels.Rerank.Repo != "" {
+					config.QmdModels.Generate.Repo = repo
+				}
+			}
+			// Parse file
+			if strings.Contains(line, "file:") {
+				file := extractQuoted(strings.SplitAfterN(line, "file:", 2)[1])
+				file = strings.TrimSpace(file)
+				if config.QmdModels.Embed.File == "" {
+					config.QmdModels.Embed.File = file
+				} else if config.QmdModels.Rerank.File == "" && config.QmdModels.Embed.File != "" {
+					config.QmdModels.Rerank.File = file
+				} else if config.QmdModels.Generate.File == "" && config.QmdModels.Rerank.File != "" {
+					config.QmdModels.Generate.File = file
+				}
+			}
+		}
+
 		if strings.HasPrefix(line, "- ") && inPackages {
 			pkgName := strings.TrimSpace(strings.TrimPrefix(line, "- "))
 			pkgName = strings.Trim(pkgName, "\"' ")
-			if pkgName != "" {
+			if pkgName != "" && !strings.HasPrefix(pkgName, "@tobilu/qmd") {
 				ver := getLatestVersion(pkgName)
 				tarball := fmt.Sprintf("https://registry.npmjs.org/%s/-/%s-%s.tgz", pkgName, pkgName, ver)
 				packages = append(packages, PkgInfo{
@@ -234,7 +336,14 @@ func parseConfig(configFile string) ([]PkgInfo, error) {
 		}
 	}
 
-	return packages, nil
+	return packages, config, nil
+}
+
+func extractQuoted(s string) string {
+	s = strings.Trim(s, "\"' ")
+	s = strings.Trim(s, "\"")
+	s = strings.Trim(s, "'")
+	return s
 }
 
 func getLatestVersion(pkgName string) string {
@@ -273,4 +382,16 @@ func addFile(tw *tar.Writer, path, name string) {
 	}
 	tw.WriteHeader(hdr)
 	tw.Write(data)
+}
+
+func downloadModel(modelDir string, model ModelConfig) {
+	if model.Repo == "" || model.File == "" {
+		return
+	}
+	url := fmt.Sprintf("https://huggingface.co/%s/resolve/main/%s", model.Repo, model.File)
+	destPath := filepath.Join(modelDir, model.File)
+	fmt.Printf("  %s\n", model.File)
+	if err := downloadFile(url, destPath); err != nil {
+		fmt.Printf("    Failed: %v\n", err)
+	}
 }

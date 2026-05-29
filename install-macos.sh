@@ -6,10 +6,12 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 INSTALL_TARGET="${INSTALL_TARGET:-$HOME/npm-offline-packages}"
-PKG_DIR="$SCRIPT_DIR/packages_macos"
+PKG_DIR="$SCRIPT_DIR/packages"
+MODEL_DIR="$SCRIPT_DIR/models"
+QMD_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/qmd/models"
 
 echo "NPM Offline Environment Installer (macOS)"
-echo "========================================"
+echo "=========================================="
 
 setup_nvm() {
     [ -f "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
@@ -23,7 +25,7 @@ install_nvm() {
     echo "  Installing NVM..."
     mkdir -p "$NVM_DIR"
 
-    local NVM_TAR="$SCRIPT_DIR/nvm-macos.tar.gz"
+    local NVM_TAR="$SCRIPT_DIR/nvm.tar.gz"
     if [ -f "$NVM_TAR" ]; then
         tar -xzf "$NVM_TAR" -C "$NVM_DIR"
     else
@@ -61,6 +63,15 @@ install_pkg() {
     fi
 }
 
+install_qmd_models() {
+    if [ -d "$MODEL_DIR" ] && [ "$(ls -A $MODEL_DIR 2>/dev/null)" ]; then
+        echo "  Installing QMD models..."
+        mkdir -p "$QMD_CACHE_DIR"
+        cp -f "$MODEL_DIR"/* "$QMD_CACHE_DIR/"
+        echo "    Models installed to $QMD_CACHE_DIR"
+    fi
+}
+
 main() {
     local in_packages=0
     local pkgs=""
@@ -70,7 +81,7 @@ main() {
             in_packages=1
             continue
         fi
-        if echo "$line" | grep -qE "^(node_version|nvm|install_target|platform):"; then
+        if echo "$line" | grep -qE "^(node_version|nvm|install_target):"; then
             in_packages=0
             continue
         fi
@@ -102,10 +113,15 @@ main() {
         [ -n "$pkg" ] && install_pkg "$pkg" "$PKG_DIR"
     done
 
+    echo ""
+    echo "Step 4: Installing QMD models"
+    install_qmd_models
+
     cp -r "$PKG_DIR"/* "$INSTALL_TARGET/" 2>/dev/null || true
 
     echo ""
     echo "Packages saved to: ${INSTALL_TARGET}"
+    echo "QMD models saved to: ${QMD_CACHE_DIR}"
     echo "All done!"
 }
 

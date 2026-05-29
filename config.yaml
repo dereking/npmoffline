@@ -1,5 +1,4 @@
 # NPM Offline Environment Configuration
-# 跨平台配置
 
 # 待安装的全局 npm 包
 npm_packages:
@@ -10,6 +9,20 @@ npm_packages:
   - nodemon
   - pm2
   - concurrently
+  - @tobilu/qmd
+
+# QMD 模型配置
+qmd_models:
+  embed:
+    repo: "ggml-org/embeddinggemma-300M-GGUF"
+    file: "embeddinggemma-300M-Q8_0.gguf"
+  rerank:
+    repo: "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF"
+    file: "qwen3-reranker-0.6b-q8_0.gguf"
+  generate:
+    repo: "tobil/qmd-query-expansion-1.7B-gguf"
+    file: "qmd-query-expansion-1.7B-q4_k_m.gguf"
+  cache_dir: "$HOME/.cache/qmd/models"
 
 # Node 版本
 node_version: "20"
