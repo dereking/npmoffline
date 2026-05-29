@@ -5,12 +5,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
@@ -21,10 +17,9 @@ type PkgInfo struct {
 }
 
 type QmdModels struct {
-	Embed   ModelConfig
-	Rerank  ModelConfig
+	Embed    ModelConfig
+	Rerank   ModelConfig
 	Generate ModelConfig
-	CacheDir string
 }
 
 type ModelConfig struct {
@@ -73,8 +68,8 @@ func main() {
 }
 
 func buildInstaller(configFile string) {
-	platform := runtime.GOOS
-	fmt.Printf("Building installer for %s...\n", platform)
+	currentOS := osName()
+	fmt.Printf("Building installer for %s...\n", currentOS)
 
 	pkgList, cfg, err := parseConfig(configFile)
 	if err != nil {
@@ -110,10 +105,14 @@ func buildInstaller(configFile string) {
 
 	// Download NVM
 	fmt.Printf("Downloading NVM...\n")
-	nvmUrl := "https://github.com/nvm-sh/nvm/archive/refs/tags/v0.39.7.tar.gz"
-	nvmTar := filepath.Join(nvmDir, "nvm.tar.gz")
-	if err := downloadFile(nvmUrl, nvmTar); err != nil {
-		fmt.Printf("  Failed NVM: %v\n", err)
+	nvmUrl := nvmURL(cfg.NVMVersion)
+	if nvmUrl == "" {
+		fmt.Printf("  NVM not supported on %s\n", currentOS)
+	} else {
+		nvmTar := filepath.Join(nvmDir, "nvm.tar.gz")
+		if err := downloadFile(nvmUrl, nvmTar); err != nil {
+			fmt.Printf("  Failed NVM: %v\n", err)
+		}
 	}
 
 	// Download QMD models
@@ -130,23 +129,13 @@ func buildInstaller(configFile string) {
 
 	addFile(tw, configFile, "config.yaml")
 
-	var installScript string
-	switch platform {
-	case "windows":
-		installScript = "install-windows.ps1"
-	case "linux":
-		installScript = "install-linux.sh"
-	case "darwin":
-		installScript = "install-macos.sh"
-	default:
-		installScript = "install.sh"
-	}
-
+	installScript := installScript()
 	scriptPath := installScript
 	if _, err := os.Stat(scriptPath); err == nil {
 		addFile(tw, scriptPath, installScript)
 	}
 
+	nvmTar := filepath.Join(nvmDir, "nvm.tar.gz")
 	if _, err := os.Stat(nvmTar); err == nil {
 		addFile(tw, nvmTar, "nvm.tar.gz")
 	}
@@ -169,17 +158,7 @@ func buildInstaller(configFile string) {
 	tw.Close()
 
 	// Create output file
-	var output string
-	switch platform {
-	case "windows":
-		output = "npm-offline-windows.exe"
-	case "linux":
-		output = "npm-offline-linux.sh"
-	case "darwin":
-		output = "npm-offline-macos.sh"
-	default:
-		output = "npm-offline.sh"
-	}
+	output := outputFile()
 
 	out, err := os.Create(output)
 	if err != nil {
@@ -189,7 +168,7 @@ func buildInstaller(configFile string) {
 	defer out.Close()
 
 	// Write extractor script
-	switch platform {
+	switch currentOS {
 	case "windows":
 		writeWindowsExtractor(out)
 	case "linux", "darwin":
@@ -200,7 +179,10 @@ func buildInstaller(configFile string) {
 	gz := gzip.NewWriter(out)
 	gz.Write(buf.Bytes())
 	gz.Close()
-	out.Chmod(0755)
+
+	if currentOS != "windows" {
+		out.Chmod(0755)
+	}
 
 	fmt.Printf("Created: %s (%d bytes)\n", output, buf.Len())
 }
@@ -344,29 +326,6 @@ func extractQuoted(s string) string {
 	s = strings.Trim(s, "\"")
 	s = strings.Trim(s, "'")
 	return s
-}
-
-func getLatestVersion(pkgName string) string {
-	cmd := exec.Command("npm", "view", pkgName, "version")
-	out, _ := cmd.Output()
-	return strings.TrimSpace(string(out))
-}
-
-func downloadFile(url, destPath string) error {
-	resp, err := http.Get(url)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
-	out, err := os.Create(destPath)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-
-	_, err = io.Copy(out, resp.Body)
-	return err
 }
 
 func addFile(tw *tar.Writer, path, name string) {
